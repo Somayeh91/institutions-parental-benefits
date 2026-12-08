@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AgGridReact } from "ag-grid-react";
 import { themeBalham } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
+import type { ICellRendererParams } from "ag-grid-community";
 import * as XLSX from "xlsx";
 
 // Register all Community features
@@ -42,7 +43,7 @@ function Data() {
         let parsedData = XLSX.utils.sheet_to_json(worksheet, {
           header: 1,
         }) as string[][];
-        parsedData = parsedData.filter((row: any[]) =>
+        parsedData = parsedData.filter((row) =>
           row.some((cell) => cell !== null && cell !== undefined && cell !== "")
         );
         setData(parsedData as string[][]);
@@ -53,7 +54,7 @@ function Data() {
         setError("Failed to fetch or parse the file");
         setLoading(false);
       });
-  }, [title, type]);
+  }, [type]);
 
   if (loading) return <div className="p-4">Loading...</div>;
   if (error) return <div className="p-4 text-red-500">Error: {error}</div>;
@@ -63,9 +64,13 @@ function Data() {
     return <div className="p-4">No data available</div>;
   }
 
-  let columnDefs: string[] = data[0].map(String); // Convert to string
-  columnDefs = columnDefs.slice(0, 8); // First 8 columns contain data
-  columnDefs[7] = "Links"; // Rename the 8th column to "Links"
+  const headers = data[0].map((value) => String(value ?? ""));
+  const firstLinkColumn = headers.findIndex((header) =>
+    header.startsWith("Link Title")
+  );
+  const dataColumnCount = firstLinkColumn === -1 ? headers.length : firstLinkColumn;
+  const columnDefs = [...headers.slice(0, dataColumnCount), "Links"];
+  const linksColumnIndex = columnDefs.length - 1;
 
   const columns = columnDefs?.map((col, idx) => {
     return {
@@ -79,9 +84,8 @@ function Data() {
       sortable: true, // enable sorting
       filter: true, // enable filtering
       //   editable: true,
-      ...(idx === 7 && {
-        // Only apply this to the 8th column - "Links". idx  must change if the "Links" column is moved
-        cellRenderer: (params: any) => {
+      ...(idx === linksColumnIndex && {
+        cellRenderer: (params: ICellRendererParams) => {
           return <span dangerouslySetInnerHTML={{ __html: params.value }} />;
         },
       }),
@@ -95,15 +99,13 @@ function Data() {
   for (let i = 1; i < data?.length; i++) {
     const currRow: { [key: string]: string } = {};
 
-    for (let j = 0; j < 8; j++) {
-      // Only process the first 8 columns. Change this if the "Links" column is moved
+    for (let j = 0; j < dataColumnCount; j++) {
       currRow[columnDefs[j]] = data[i][j];
     }
 
     // Process remaining columns as links
     const links: string[] = [];
-    for (let j = 7; j + 1 < data[0].length; j += 2) {
-      // Start from 8th column (index 7). Change this if the "Links" column is moved
+    for (let j = firstLinkColumn; j >= 0 && j + 1 < data[0].length; j += 2) {
       const title = data[i][j];
       const url = data[i][j + 1];
       if (title && url) {
@@ -113,8 +115,7 @@ function Data() {
       }
     }
 
-    // Assign to the 8th column (index 6)
-    const linkField = columnDefs[7]; // "Links". Change this if the "Links" column is moved
+    const linkField = columnDefs[linksColumnIndex];
     currRow[linkField] = links.join(", ");
 
     rows.push(currRow);
